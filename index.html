@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="description" content="深渊回响，一款可离线游玩的 3D 动作肉鸽游戏。">
-<title>深渊回响 2.4.0 · Abyss Echo</title>
+<title>深渊回响 2.5.0 · Abyss Echo</title>
 <link rel="icon" href="data:,">
 <link rel="preload" href="three.min.js" as="script">
 <style>
@@ -353,6 +353,12 @@
   #study-turn { width: clamp(105px,22vw,220px); height: 44px; accent-color: var(--pink); }
   #study-drag { flex: 1; pointer-events: auto; touch-action: none; cursor: grab; }
   #study-drag:active { cursor: grabbing; }
+  .skill[aria-pressed="true"] { border-color: var(--cyan); box-shadow: inset 0 0 0 1px var(--cyan); }
+  #cast-hint { position: absolute; bottom: 134px; left: 50%; transform: translateX(-50%); color: #f2eee4; background: #1d1926e8; padding: 5px 13px; border: 1px solid #a78fbb80; border-radius: 16px; font-size: 12px; white-space: nowrap; }
+  .touch-mode #cast-hint { bottom: calc(var(--hud-bottom) + 134px); }
+  .touch-mode .skills { grid-template-columns: repeat(3, minmax(46px,1fr)); gap: 5px; }
+  .touch-mode .skill { min-height: 49px; font-size: 12px; }
+  @media (min-width: 761px) { body:not(.touch-mode) .skills { grid-template-columns: repeat(3,minmax(0,1fr)); } }
   @media (max-width: 560px) {
     .title-top .brand { gap: 3px; letter-spacing: .12em; font-size: 10px; }
     .title-tools { gap: 4px; }
@@ -375,9 +381,9 @@
     <p class="premise">深入八座地牢，用祝福和遗物构筑法术，揭开回响之源。</p>
     <label class="spell-picker"><span>开局法印</span>
       <select id="arcana">
-        <option value="thunder">雷鸣 · 雷涌跃击</option>
-        <option value="ember">余烬 · 灼烧与焰环</option>
-        <option value="frost">霜锋 · 减速与广域霜环</option>
+        <option value="thunder">雷鸣 · 奔雷枪 / 伏雷牢</option>
+        <option value="ember">余烬 · 星核光束 / 坠星陨火</option>
+        <option value="frost">霜锋 · 裂冰枪 / 冰棘冠</option>
       </select>
     </label>
     <button class="primary" id="start">进入深渊 <small aria-hidden="true">↗</small></button>
@@ -392,9 +398,10 @@
       <span><kbd>左键</kbd> 射击</span>
       <span><kbd>空格</kbd> 冲刺</span>
       <span><kbd>Q</kbd> 法印技</span>
+      <span><kbd>Z</kbd><kbd>X</kbd> 瞄准施法</span>
     </div>
     <div class="touch-guide">拖动摇杆移动，自动瞄准射击</div>
-    <div class="floor-guide" id="floor-guide">40 层地牢 · 33 种祝福 · 2.4.0</div>
+    <div class="floor-guide" id="floor-guide">40 层地牢 · 33 种祝福 · 2.5.0</div>
   </footer>
 </main>
 
@@ -444,6 +451,8 @@
     <div class="skills">
       <button type="button" class="skill" id="dash-button"><kbd>空格</kbd>冲刺<em id="dash-text">就绪</em><i id="dash-fill"></i></button>
       <button type="button" class="skill" id="nova-button"><kbd>Q</kbd><span id="nova-name">雷涌</span><em id="nova-text">就绪</em><i id="nova-fill"></i></button>
+      <button type="button" class="skill" id="line-button" aria-pressed="false"><kbd>Z</kbd><span id="line-name">奔雷枪</span><em id="line-text">直线</em><i id="line-fill"></i></button>
+      <button type="button" class="skill" id="zone-button" aria-pressed="false"><kbd>X</kbd><span id="zone-spell-name">伏雷牢</span><em id="zone-text">落点</em><i id="zone-fill"></i></button>
       <button type="button" class="skill" id="guard-button" aria-label="守护技" disabled><kbd>E</kbd>守护<em id="guard-text">第 3 层</em><i id="guard-fill"></i></button>
       <button type="button" class="skill" id="barrage-button" aria-label="追猎技" disabled><kbd>V</kbd>追猎<em id="barrage-text">第 8 层</em><i id="barrage-fill"></i></button>
     </div>
@@ -455,6 +464,7 @@
   <div class="xp"><span id="xp-text">灵魂 0 / 10</span><div class="bar"><i id="xp-fill"></i></div></div>
   <div id="joystick" role="group" aria-label="移动摇杆"><div id="joystick-thumb" aria-hidden="true"></div></div>
   <div id="crosshair" aria-hidden="true" hidden></div>
+  <div id="cast-hint" role="status" hidden></div>
   <div id="banner" aria-live="polite"><strong></strong><span></span></div>
   <div id="portal-note" hidden>踏入传送门，继续深入</div>
   <div id="save-note" role="status" aria-live="polite" hidden></div>
@@ -471,8 +481,12 @@
 </div>
 
 <script src="three.min.js" onerror="document.getElementById('start').disabled=true; document.getElementById('startup-error').hidden=false; document.getElementById('startup-error').textContent='请将 three.min.js 和 index.html 放在同一目录。'"></script>
-<script src="mage-model.js"></script>
+<script src="gltf-reader.min.js"></script>
+<script src="mage-battle.js"></script>
+<script src="mage-model.js?v=2.5.0"></script>
 <script src="enemy-models.js"></script>
+<script src="spell-effects.js"></script>
+<script src="spellcasting.js"></script>
 <script>
 'use strict';
 // 世界参数与祝福定义
@@ -1320,6 +1334,7 @@ function setupStudio() {
   studio.scene = new THREE.Scene();
   studio.scene.background = new THREE.Color(0x282330);
   studio.camera = new THREE.PerspectiveCamera(30, 1, .05, 30);
+  studio.portraitCamera = new THREE.OrthographicCamera(-1,1,1,-1,.05,30);
   studio.clay = new THREE.MeshStandardMaterial({roughness: .86});
   studio.clay.color.setRGB(.43, .34, .29);
   studio.scene.add(new THREE.HemisphereLight(0xfff1ed, 0x62566e, .58));
@@ -1337,7 +1352,7 @@ function setupStudio() {
   inlay.rotation.x = -Math.PI / 2;
   inlay.position.y = -.005;
   studio.scene.add(inlay);
-  addStudyOptions('星屑女法师', [['mage','女法师 · 战斗模型'],['title','女法师 · 标题姿态']]);
+  addStudyOptions('星屑女法师', [['reference','女法师 · 原画站姿'],['face','女法师 · 面部特写'],['mage','女法师 · 战斗模型'],['title','女法师 · 标题姿态']]);
   addStudyOptions('地牢敌人', Object.keys(enemyModelHeight).map(id => ['mobs/'+id,enemies[id].name]));
   addStudyOptions('区域首领', [...zones.map((zone,i) => ['bosses/zone'+i,zone.boss]), ['bosses/finale', FINAL_BOSS_NAME]]);
 }
@@ -1348,11 +1363,13 @@ function clearStudyModel() {
 function selectStudyModel() {
   const [group, id] = dom['study-choice'].value.split('/');
   clearStudyModel();
-  if (group === 'mage' || group === 'title') {
+  studio.orthographic = group === 'reference' || group === 'face';
+  studio.faceView = group === 'face';
+  if (group === 'mage' || group === 'title' || studio.orthographic) {
     studio.mage ??= newSculptedMage();
     studio.mesh = studio.mage;
     studio.mesh.rotation.y = 0;
-    studio.mesh.userData.pose({time: 0, stride: 0, motion: 0, dash: 0, thrust: 0, lift: group === 'title' ? .52 : 0, sweep: 0, ready: 0});
+    studio.mesh.userData.pose({time: 0, reference: studio.orthographic, lift: group === 'title' ? .52 : 0});
   } else {
     const boss = group === 'bosses', finale = id === 'finale';
     studio.mesh = newSculptedEnemy(boss ? 'boss' : id, boss && !finale ? Number(id.slice(4)) : 0, finale);
@@ -1361,16 +1378,27 @@ function selectStudyModel() {
   const box = new THREE.Box3().setFromObject(studio.mesh);
   studio.width = Math.max(box.max.x-box.min.x, box.max.z-box.min.z);
   studio.scene.add(studio.mesh);
-  studio.yaw = 16;
-  studio.pitch = .10;
+  studio.yaw = studio.orthographic ? 0 : 16;
+  studio.pitch = studio.orthographic ? 0 : .10;
   dom['study-turn'].value = studio.yaw;
   renderDirty = true;
 }
-function openStudio() {
+async function openStudio(initialView) {
+  const button=dom['study-open'];
+  button.disabled=true;button.textContent='载入模型…';
+  try{await loadMageAsset('studio');}
+  catch{
+    dom['startup-error'].hidden=false;
+    dom['startup-error'].textContent='鉴赏模型载入失败。请确认 mage-asset.js 和游戏位于同一目录。';
+    return;
+  }
+  finally{button.disabled=false;button.textContent='模型鉴赏';}
+  if(mode!=='title')return;
   if (!studio.scene) setupStudio();
   mode = 'study';
   dom['title-screen'].hidden = true;
   dom['model-study'].hidden = false;
+  if(initialView==='face')dom['study-choice'].value='face';
   dom['study-choice'].focus();
   selectStudyModel();
 }
@@ -1385,19 +1413,23 @@ function closeStudio() {
 }
 function renderStudio() {
   const aspect = innerWidth / Math.max(1, innerHeight);
-  const cam = studio.camera;
-  cam.aspect = aspect;
+  const cam = studio.orthographic ? studio.portraitCamera : studio.camera;
+  if(studio.orthographic){
+    const halfHeight = studio.faceView ? Math.max(studio.closeUp ? .152 : .216,(studio.closeUp ? .164 : .198)/aspect)
+      : Math.max(studio.closeUp ? .41 : .69,(studio.width+.12)/(2*aspect)*(studio.closeUp ? .62 : 1));
+    cam.top=halfHeight;cam.bottom=-halfHeight;cam.left=-halfHeight*aspect;cam.right=halfHeight*aspect;
+  }else cam.aspect = aspect;
   cam.updateProjectionMatrix();
   if (studio.mesh) studio.mesh.rotation.y = studio.yaw * Math.PI / 180;
   studio.scene.overrideMaterial = studio.plain ? studio.clay : null;
   const distance = Math.max(2.75, (studio.width + .16) / (.53 * aspect)) * (studio.closeUp ? .61 : 1);
-  const center = studio.closeUp ? .67 : .49;
+  const center = studio.faceView ? (studio.closeUp ? .745 : .775) : (studio.closeUp ? .67 : .49);
   cam.position.set(0, center + Math.sin(studio.pitch)*distance, Math.cos(studio.pitch)*distance);
   cam.lookAt(0,center,0);
   renderer.render(studio.scene, cam);
 }
 function bindStudio() {
-  dom['study-open'].addEventListener('click', openStudio);
+  dom['study-open'].addEventListener('click', () => openStudio());
   dom['study-close'].addEventListener('click', closeStudio);
   dom['study-choice'].addEventListener('change', selectStudyModel);
   dom['study-clay'].addEventListener('click', () => {
@@ -1431,7 +1463,7 @@ function bindStudio() {
   drag.addEventListener('lostpointercapture', () => { studio.pointer = null; });
 }
 
-// 将眼睛和表情绘制到贴合头部曲面的透明纹理上。
+// 标题、鉴赏与战斗共用角色关节结构，战斗替换为精简网格。
 function makePlayer() {
   const root = new THREE.Group(), avatar = newSculptedMage(touch.enabled ? 'battle' : 'studio');
   root.add(avatar);
@@ -1442,6 +1474,20 @@ function makePlayer() {
   return { root, avatar, titleAvatar:avatar, battleAvatar:null, halo };
 }
 function updateCastPose(time, firing, pose) {
+  if (player.castPose) {
+    const {start,spec}=player.castPose, age=time-start;
+    const holdTime=spec.art==='beam' ? spec.hold : .13;
+    if(age < spec.wind+holdTime+.22) {
+      const charge=THREE.MathUtils.smoothstep(age,0,spec.wind);
+      const release=THREE.MathUtils.smoothstep(age,spec.wind,spec.wind+.10);
+      const tail=1-THREE.MathUtils.smoothstep(age,spec.wind+holdTime,spec.wind+holdTime+.22);
+      pose.lift=(.32+.68*charge)*(1-release);
+      pose.thrust=release*tail;pose.sweep=spec.art==='meteor'?.66*release*tail:0;
+      return;
+    }
+    player.castPose=null;
+  }
+  if(casting.armed){pose.ready=.66;return;}
   const shotAge = time - player.shotAt, novaAge = time - player.novaAt;
   if (shotAge > .30 && novaAge >= .52) return;
   const shotWindow = Math.min(.21, player.stats.fireInterval * .82);
@@ -1735,6 +1781,10 @@ const sounds = {
   kill:   ['triangle', 122,  39, .17,  .21, .06,  .075],
   dash:   ['sawtooth', 220,  60, .14,  .085,.07,  .10],
   nova:   ['sine',     520,  36, .43,  .34, .11,  .18],
+  gather: ['sine',     290, 710, .16, .085,0,    .07],
+  thunderCast:['sawtooth',268,56,.23,.12,.16,.10],
+  frostCast:  ['triangle',1480,425,.29,.13,.035,.10],
+  emberCast:  ['sine',    164, 37,.38,.24,.15,.10],
   hurt:   ['sawtooth', 117,  44, .22,  .18, .05,  .12],
   level:  ['sine',     440, 880, .29,  .15, 0,    .12],
   pickup: ['sine',     810,1260, .079, .05, 0,    .085],
@@ -1875,7 +1925,7 @@ function newRun({ seed = Math.floor(Math.random() * 0x100000000) >>> 0, resume =
     floor: 1, wave: 0, waveCount: 2, delay: 0, alive: 0, spawn: [], spawnDelay: 0, boss: null,
     kills: 0, damage: 0, seconds: 0, build: new Map(), pending: [], choices: [],
     rerolls: 3, revives: 0, phase: 'entry', element: dom.arcana.value || 'thunder',
-    seed, modifiers: [], relics: [], awakenings: [], skills: { guard: null, barrage: null }, skillCd: { guard: 0, barrage: 0 },
+    seed, modifiers: [], relics: [], awakenings: [], skills: { guard: null, barrage: null }, skillCd: { guard: 0, barrage: 0, line: 0, zone: 0 },
     bossKills: 0, streak: 0, lastKill: -Infinity, bestStreak: 0, seenModifiers: [], seenZones: [],
     altarRevive: false, assistFloor: meta.deathStreak >= 2 ? meta.deathFloor : 0
   };
@@ -1909,6 +1959,8 @@ function newRun({ seed = Math.floor(Math.random() * 0x100000000) >>> 0, resume =
   sound('portal');
 }
 function clearBattle() {
+  clearSpells();
+  if(player)player.castPose=null;
   for (const e of mobList) if (!e.dead) removeEnemy(e);
   for (const d of drops) scene.remove(d.obj);
   for (const fx of effects) removeEffect(fx);
@@ -2465,7 +2517,8 @@ function updatePlayer(dt) {
   player.novaCD = Math.max(0, player.novaCD - dt);
   player.fireCD = Math.max(0, player.fireCD - dt);
   healPlayer(s.regen * dt, false);
-  pointAim();
+  if(casting.armed)refreshSpellAim();
+  else if(!spellHandsBusy())pointAim();
   const keyboardX = Number(pressed.has('KeyD') || pressed.has('ArrowRight')) - Number(pressed.has('KeyA') || pressed.has('ArrowLeft'));
   const keyboardZ = Number(pressed.has('KeyS') || pressed.has('ArrowDown')) - Number(pressed.has('KeyW') || pressed.has('ArrowUp'));
   const movingX = touch.moveId === null ? keyboardX : touch.x;
@@ -2473,6 +2526,11 @@ function updatePlayer(dt) {
   const norm = Math.hypot(movingX, movingZ);
   const dx = movingX / Math.max(1, norm), dz = movingZ / Math.max(1, norm);
   if (input.dash && player.dashCD <= 0) {
+    cancelSpellAim();
+    if(player.castPose && spellHandsBusy()){
+      const slot=player.castPose.slot;
+      casting[slot]=null;casting.view?.hide(slot);player.castPose=null;
+    }
     player.dashCD = s.dashCD;
     player.dashTime = .185;
     player.swiftT = 1.2;
@@ -2502,14 +2560,14 @@ function updatePlayer(dt) {
       }
     }
   } else {
-    const speed = s.speed * (player.slowT > 0 ? .72 : 1) * (player.phaseT > 0 ? 1.4 : 1);
+    const speed = spellHandsBusy()?0:s.speed * (player.slowT > 0 ? .72 : 1) * (player.phaseT > 0 ? 1.4 : 1);
     if (hasModifier('slick')) {
       player.slideX = lerp(player.slideX ?? 0, dx, 1 - Math.exp(-8 * dt));
       player.slideZ = lerp(player.slideZ ?? 0, dz, 1 - Math.exp(-8 * dt));
       place(p, player.slideX * speed * dt, player.slideZ * speed * dt, .49);
     } else place(p, dx * speed * dt, dz * speed * dt, .49);
   }
-  const firing = (input.fire || (input.auto && run.alive > 0)) && player.fireCD <= 0;
+  const firing = !casting.armed && !spellHandsBusy() && (input.fire || (input.auto && run.alive > 0)) && player.fireCD <= 0;
   if (firing) player.shotAt = worldTime;
   player.stride += dt * (norm ? 13 : 4);
   player.root.rotation.y = Math.atan2(aim.x, aim.z);
@@ -2956,6 +3014,7 @@ function faceEnemy(e, dx, dz, dt) {
   e.root.rotation.y += delta * Math.min(1, dt * 10);
 }
 function moveEnemy(e, dx, dz, speed, dt) {
+  if(e.snare>0)return;
   const pos = e.root.position;
   for (const other of mobList) {
     if (other === e || other.dead) continue;
@@ -2973,6 +3032,7 @@ function moveEnemy(e, dx, dz, speed, dt) {
   }
 }
 function dashEnemy(e, distanceToMove, radius, ghost) {
+  if(e.snare>0)return;
   const pos = e.root.position, x = pos.x, z = pos.z;
   place(pos, e.dx * distanceToMove, e.dz * distanceToMove, e.r, ghost);
   const p = player.root.position;
@@ -3034,6 +3094,7 @@ function updateEnemy(e, dt) {
   if (e.shield) e.shield.visible = e.shieldBroken <= 0;
   e.bladeTime = Math.max(0, e.bladeTime - dt);
   e.slow = Math.max(0, e.slow - dt);
+  e.snare = Math.max(0,(e.snare||0)-dt);
   e.charge = Math.max(0, e.charge - dt);
   if (e.burn > 0) {
     e.burn -= dt;
@@ -3560,6 +3621,13 @@ function updateHUD(dt) {
   textIf(dom['nova-text'], player.novaCD > .04 ? `${player.novaCD.toFixed(1)} 秒` : '就绪');
   bar(dom['dash-fill'], 1 - player.dashCD / s.dashCD);
   bar(dom['nova-fill'], 1 - player.novaCD / s.novaCD);
+  for(const slot of spellSlots){
+    const spec=spellBook[run.element][slot],cd=run.skillCd[slot];
+    textIf(dom[slot==='zone'?'zone-spell-name':'line-name'],spec.name);
+    textIf(dom[slot+'-text'],cd>.04?cd.toFixed(1)+' 秒':casting.armed===slot?'瞄准':slot==='line'?'直线':'落点');
+    bar(dom[slot+'-fill'],1-cd/spec.cd);
+    dom[slot+'-button'].disabled=cd>.001;
+  }
   for (const [slot, skill] of Object.entries(SKILLS)) {
     const cd = run.skillCd[slot];
     dom[`${slot}-button`].disabled = !run.skills[slot];
@@ -3903,6 +3971,7 @@ function loadRun() {
   for (const id of ['revives','seconds','kills','damage','bossKills','bestStreak']) run[id] = numeric(s[id]);
   run.rerolls = numeric(s.rerolls, 3);
   run.element = s.element;
+  for(const slot of spellSlots)run.skillCd[slot]=Math.min(spellBook[run.element][slot].cd,numeric(s.skillCd?.[slot]));
   run.altarRevive = s.altarRevive === true;
   run.assistFloor = numeric(s.assistFloor);
   run.seenModifiers = array(s.seenModifiers).filter(id => Object.hasOwn(MODIFIERS, id)).slice(-9);
@@ -3963,12 +4032,14 @@ function openOptions(returnTo) {
       <div><dt>移动</dt><dd>拖动左下摇杆</dd></div>
       <div><dt>射击</dt><dd>默认自动瞄准，也可按住战场瞄准射击</dd></div>
       <div><dt>冲刺与法印技</dt><dd>点按右下技能</dd></div>
+      <div><dt>直线与落点法术</dt><dd>点技能，再在战场拖动准星，松手施放。再点同一技能可取消。</dd></div>
       <div><dt>元素融合</dt><dd>先用祝福附上异元素，再释放法印技</dd></div>
       <div><dt>祝福与重掷</dt><dd>点按卡牌或重掷按钮</dd></div>` : `
       <div><dt>移动</dt><dd>W A S D / 方向键</dd></div>
       <div><dt>瞄准与连发</dt><dd>移动鼠标 / 按住左键</dd></div>
       <div><dt>冲刺与短暂无敌</dt><dd>空格 / Shift</dd></div>
       <div><dt>法印技清除周围弹幕</dt><dd>Q / 鼠标右键</dd></div>
+      <div><dt>直线 / 落点法术</dt><dd>Z / X 进入瞄准，左键施放，右键或 Esc 取消</dd></div>
       <div><dt>元素融合</dt><dd>先用祝福附上异元素，再释放法印技</dd></div>
       <div><dt>自动瞄准射击 / 暂停</dt><dd>F / Esc</dd></div>
       <div><dt>选择祝福 / 重掷</dt><dd>1 2 3 / R</dd></div>`;
@@ -4052,6 +4123,7 @@ function gradeRun(score, win, seconds) {
   return 'SABCD'[Math.max(0, rank - Number(win && seconds < 1500))];
 }
 function resetInput() {
+  cancelSpellAim();
   pressed.clear();
   input.fire = false;
   input.dash = input.nova = 0;
@@ -4125,12 +4197,19 @@ function bindTouchInput() {
     touch.aimId = e.pointerId;
     dom.arena.setPointerCapture(e.pointerId);
     trackPointer(e);
-    input.fire = true;
+    input.fire = !casting.armed;
     unlockAudio();
   });
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     dom.joystick.addEventListener(event, e => { if (e.pointerId === touch.moveId) stopTouchMove(); });
-    dom.arena.addEventListener(event, e => { if (e.pointerId === touch.aimId) stopTouchAim(); });
+    dom.arena.addEventListener(event, e => {
+      if(e.pointerId!==touch.aimId)return;
+      if(casting.armed){
+        if(event==='pointerup'){trackPointer(e);releaseSpell();}
+        else cancelSpellAim();
+      }
+      stopTouchAim();
+    });
   }
   for (const skill of ['dash', 'nova', 'guard', 'barrage']) {
     const button = dom[`${skill}-button`];
@@ -4138,6 +4217,7 @@ function bindTouchInput() {
     button.addEventListener('pointerdown', e => { if (e.button === 0) { e.stopPropagation(); activate(); } });
     button.addEventListener('click', e => { if (e.detail === 0) activate(); });
   }
+  for(const slot of spellSlots)dom[slot+'-button'].addEventListener('click',()=>armSpell(slot));
 }
 function bindInput() {
   bindTouchInput();
@@ -4155,6 +4235,11 @@ function bindInput() {
     if (mode !== 'play' || touch.aimId !== null) return;
     trackPointer(e);
     unlockAudio();
+    if(casting.armed){
+      if(e.button===0)releaseSpell();
+      else if(e.button===2)cancelSpellAim();
+      return;
+    }
     if (e.button === 0) input.fire = true;
     if (e.button === 2) queueSkill('nova');
   });
@@ -4182,7 +4267,8 @@ function handleKey(e) {
     return;
   }
   if (e.code === 'Escape' && !e.repeat) {
-    if (mode === 'play') openPause();
+    if (mode === 'play' && casting.armed) cancelSpellAim();
+    else if (mode === 'play') openPause();
     else if (mode === 'paused') resumeGame();
     else if (mode === 'options') closeOptions();
     else if (mode === 'altar') showTitle();
@@ -4203,6 +4289,8 @@ function handleKey(e) {
   else if (e.code === 'KeyQ') queueSkill('nova');
   else if (e.code === 'KeyE') castExtraSkill('guard');
   else if (e.code === 'KeyV') castExtraSkill('barrage');
+  else if (e.code === 'KeyZ') armSpell('line');
+  else if (e.code === 'KeyX') armSpell('zone');
   else if (e.code === 'KeyF') toggleAuto();
 }
 
@@ -4215,6 +4303,8 @@ function updateGame(dt, elapsed = dt) {
     if (run.saveNoteT <= 0) dom['save-note'].hidden = true;
   }
   updatePlayer(dt);
+  updateSpells(dt);
+  if (mode !== 'play') return;
   for (const e of mobList) {
     updateEnemy(e, dt);
     if (mode !== 'play') return;
@@ -4449,8 +4539,8 @@ function updateEffects(dt) {
 }
 function updateCamera(dt) {
   const p = player.root.position, t = 1 - Math.exp(-dt * 7.9);
-  view.x = lerp(view.x, p.x + aim.x * 1.9, t);
-  view.z = lerp(view.z, p.z + aim.z * 1.9, t);
+  view.x = lerp(view.x, p.x + (casting.armed?casting.lookX:aim.x*1.9), t);
+  view.z = lerp(view.z, p.z + (casting.armed?casting.lookZ:aim.z*1.9), t);
   const tremor = options.shake ? shake * shake * .51 : 0;
   const x = view.x + random(-tremor, tremor), z = view.z + random(-tremor, tremor);
   camera.position.set(x, 20, z + 12.5);
@@ -4487,7 +4577,7 @@ function showTitle() {
     textIf(dom['startup-error'], '存档已失效，可开始新一局。');
   }
   textIf(dom['altar-entry'], `回响祭坛 · ${meta.points} 点`);
-  textIf(dom['floor-guide'], `${MAX_FLOOR} 层地牢 · ${blessings.length} 种祝福 · 2.4.0`);
+  textIf(dom['floor-guide'], `${MAX_FLOOR} 层地牢 · ${blessings.length} 种祝福 · 2.5.0`);
   for (const blade of player.blades ?? []) { scene.remove(blade); }
   player.blades = [];
   player.root.position.set(4.1, 0, 2.6);
@@ -4588,8 +4678,11 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
-function boot() {
+async function boot() {
   try {
+    dom.start.disabled=true;dom['study-open'].disabled=true;
+    textIf(dom['floor-guide'],'正在载入角色…');
+    await loadMageAsset();
     renderer = new THREE.WebGLRenderer({ antialias: !touch.enabled && innerWidth * innerHeight * devicePixelRatio ** 2 <= PIXEL_BUDGET, alpha: false, powerPreference: 'high-performance' });
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
@@ -4614,6 +4707,7 @@ function boot() {
     setupPools();
     player = makePlayer();
     bindInput();
+    dom.start.disabled=false;dom['study-open'].disabled=false;
     addEventListener('resize', resize);
     showTitle();
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('selftest')) {
@@ -4621,10 +4715,11 @@ function boot() {
       return;
     }
     requestAnimationFrame(frame);
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('view') === 'face') openStudio('face');
   } catch (error) {
     dom.start.disabled = true;
     dom['startup-error'].hidden = false;
-    dom['startup-error'].textContent = '无法初始化 3D 场景。请使用支持 WebGL 的桌面浏览器打开。';
+    dom['startup-error'].textContent = '角色或三维场景载入失败。请完整解压游戏包，并用支持 WebGL 的浏览器重新打开。';
     console.error(error);
   }
 }
